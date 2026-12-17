@@ -4,8 +4,37 @@ import mysql.connector
 import os
 import logging
 import time
+from datetime import date
 
 logger = logging.getLogger(__name__)
+
+# Degree keywords, highest qualification first. Matched as whole words so that "ma" and "ba"
+# don't fire inside words like "information" or "database".
+DEGREE_PATTERNS = [
+    (re.compile(r'\b(?:phd|ph\.d|doctorate)\b'), 'PhD'),
+    (re.compile(r'\b(?:masters?|msc|m\.sc|ma|m\.a)\b'), 'Masters'),
+    (re.compile(r'\bmba\b'), 'MBA'),
+    (re.compile(r'\b(?:bachelors?|bsc|b\.sc|bcom|b\.com|ba|b\.a)\b'), 'Bachelors'),
+    (re.compile(r'\bhigher diploma\b'), 'Higher Diploma'),
+    (re.compile(r'\bdiploma\b'), 'Diploma'),
+    (re.compile(r'\bcertificate\b'), 'Certificate'),
+]
+
+# Skills that are also everyday words. They only count when written the way the skill is
+# written ("REST", not "the rest"; "Go", not "go to"), so they are matched case-sensitively.
+CASE_SENSITIVE_SKILLS = {
+    'c': ['C'], 'r': ['R'], 'go': ['Go'], 'rust': ['Rust'], 'swift': ['Swift'],
+    'shell': ['Shell'], 'assembly': ['Assembly'], 'less': ['LESS'], 'rest': ['REST'],
+    'express': ['Express'], 'spring': ['Spring'], 'rails': ['Rails'], 'gin': ['Gin'],
+    'fiber': ['Fiber'], 'rocket': ['Rocket'], 'oracle': ['Oracle'], 'apache': ['Apache'],
+    'puppet': ['Puppet'], 'chef': ['Chef'], 'lambda': ['Lambda'], 'helm': ['Helm'],
+    'packer': ['Packer'], 'spark': ['Spark'], 'hive': ['Hive'], 'sketch': ['Sketch'],
+    'slack': ['Slack'], 'notion': ['Notion'], 'excel': ['Excel'], 'word': ['Word'],
+    'outlook': ['Outlook'], 'transformers': ['Transformers'], 'ionic': ['Ionic'],
+    'mocha': ['Mocha'], 'jest': ['Jest'], 'bootstrap': ['Bootstrap'], 'flutter': ['Flutter'],
+}
+# Words before a single letter that mean it is a grade, not the C or R language ("Mean Grade C").
+GRADE_WORDS = {'grade', 'class', 'mean', 'division', 'score', 'kcse', 'kcpe'}
 
 # Comprehensive skills taxonomy organized by category
 SKILLS_TAXONOMY = {
@@ -102,15 +131,22 @@ class CVParser:
         try:
             self.nlp = spacy.load("en_core_web_sm")
         except OSError:
-            import spacy.cli
-            spacy.cli.download("en_core_web_sm")
+            # Imported under another name: "import spacy.cli" here would make "spacy" a local
+            # variable for the whole method and break the spacy.load() call above.
+            from spacy.cli import download
+            download("en_core_web_sm")
             self.nlp = spacy.load("en_core_web_sm")
 
         # Build a PhraseMatcher for multi-word skills
         from spacy.matcher import PhraseMatcher
         self.skill_matcher = PhraseMatcher(self.nlp.vocab, attr="LOWER")
-        patterns = [self.nlp.make_doc(skill) for skill in SKILLS_TAXONOMY]
+        patterns = [self.nlp.make_doc(skill) for skill in SKILLS_TAXONOMY - CASE_SENSITIVE_SKILLS.keys()]
         self.skill_matcher.add("SKILLS", patterns)
+
+        # Everyday-word skills, matched only in the spelling given; the match label is the skill name.
+        self.case_sensitive_matcher = PhraseMatcher(self.nlp.vocab, attr="ORTH")
+        for skill, spellings in CASE_SENSITIVE_SKILLS.items():
+            self.case_sensitive_matcher.add(skill, [self.nlp.make_doc(s) for s in spellings])
 
         # Lazy-loaded Kenyan institutions (loaded on first use with retry)
         self._kenyan_institutions = None
@@ -166,7 +202,22 @@ class CVParser:
         for match_id, start, end in matches:
             span = doc[start:end]
             found_skills.add(span.text.lower())
+        for match_id, start, end in self.case_sensitive_matcher(doc):
+            skill = self.nlp.vocab.strings[match_id]
+            if len(skill) == 1 and not self._is_language_letter(doc, start):
+                continue
+            found_skills.add(skill)
         return sorted(found_skills)
+
+    @staticmethod
+    def _is_language_letter(doc, i) -> bool:
+        """True when a lone "C" or "R" names the language, not an initial ("R. Otieno"),
+        a grade ("Mean Grade C") or the start of "C++" / "C#"."""
+        nxt = doc[i + 1].text if i + 1 < len(doc) else ""
+        prev = doc[i - 1].text.lower().strip(":") if i > 0 else ""
+        if nxt.startswith((".", "+", "#")):
+            return False
+        return prev not in GRADE_WORDS
 
     def _extract_education(self, doc) -> list:
         """Extract education entries from ORG entities with institution recognition."""
@@ -190,37 +241,35 @@ class CVParser:
                         })
         return education
 
-    def _extract_degree_near(self, doc, entity) -> str:
-        """Look for degree keywords near an education entity."""
-        degree_keywords = {
-            'phd': 'PhD', 'ph.d': 'PhD', 'doctorate': 'PhD',
-            'master': 'Masters', 'masters': 'Masters', 'msc': 'Masters',
-            'mba': 'MBA', 'ma': 'Masters',
-            'bachelor': 'Bachelors', 'bachelors': 'Bachelors', 'bsc': 'Bachelors',
-            'bcom': 'Bachelors', 'b.com': 'Bachelors', 'ba': 'Bachelors',
-            'diploma': 'Diploma', 'certificate': 'Certificate',
-            'higher diploma': 'Higher Diploma',
-        }
+    @staticmethod
+    def _line_of(doc, entity) -> str:
+        """The line of text the entity is on, or "" when the text has no real line breaks there
+        (DOCX text arrives as one long line), so callers fall back to a token window."""
+        text = doc.text
+        line_start = text.rfind("\n", 0, entity.start_char) + 1
+        line_end = text.find("\n", entity.end_char)
+        line = text[line_start:line_end if line_end != -1 else len(text)]
+        return line if len(line) <= 200 else ""
 
-        # Search in a window of 50 tokens around the entity
+    def _extract_degree_near(self, doc, entity) -> str:
+        """Look for degree keywords on the institution's own line first, then within 25 tokens of it,
+        so that one entry doesn't take the degree of the entry on the next line."""
         start = max(0, entity.start - 25)
         end = min(len(doc), entity.end + 25)
-        window_text = doc[start:end].text.lower()
-
-        for keyword, degree in degree_keywords.items():
-            if keyword in window_text:
-                return degree
+        for text in (self._line_of(doc, entity), doc[start:end].text):
+            for pattern, degree in DEGREE_PATTERNS:
+                if pattern.search(text.lower()):
+                    return degree
         return "Unknown"
 
     def _extract_year_near(self, doc, entity) -> int:
-        """Look for a 4-digit year near an education entity."""
+        """Look for a 4-digit year on the institution's own line first, then within 20 tokens of it."""
         start = max(0, entity.start - 20)
         end = min(len(doc), entity.end + 20)
-        window_text = doc[start:end].text
-
-        years = re.findall(r'\b(19[89]\d|20[0-3]\d)\b', window_text)
-        if years:
-            return int(years[-1])  # Return the latest year found
+        for text in (self._line_of(doc, entity), doc[start:end].text):
+            years = re.findall(r'\b(19[89]\d|20[0-3]\d)\b', text)
+            if years:
+                return int(years[-1])  # Return the latest year found
         return None
 
     def _extract_experience(self, doc, text: str) -> list:
@@ -285,7 +334,7 @@ class CVParser:
         for match in date_range_pattern:
             start_year = int(match.group(1))
             end_str = match.group(2)
-            end_year = 2026 if end_str.lower() in ('present', 'current') else int(end_str)
+            end_year = date.today().year if end_str.lower() in ('present', 'current') else int(end_str)
             years = max(0, end_year - start_year)
 
             context_start = max(0, match.start() - 150)

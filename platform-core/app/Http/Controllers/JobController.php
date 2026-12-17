@@ -155,11 +155,13 @@ class JobController extends Controller
             ->orderByDesc('overall_score')
             ->paginate(20);
 
-        // Format response with candidate details and scoring breakdown
-        $ranked = $scores->through(function ($score) {
+        // Format response with candidate details and scoring breakdown.
+        // Rank continues across pages: page 2 starts at perPage + 1.
+        $position = ($scores->currentPage() - 1) * $scores->perPage();
+        $ranked = $scores->through(function ($score) use (&$position) {
             $candidate = $score->candidate;
             return [
-                'rank' => null, // Will be set below
+                'rank' => ++$position,
                 'candidate' => [
                     'id' => $candidate->id,
                     'name' => $candidate->name,
@@ -183,12 +185,6 @@ class JobController extends Controller
                 'missing_skills' => $score->missing_skills,
                 'explanation' => $score->explanation,
             ];
-        });
-
-        // Set ranks based on pagination offset
-        $offset = ($scores->currentPage() - 1) * $scores->perPage();
-        $ranked->each(function (&$item, $index) use ($offset) {
-            $item['rank'] = $offset + $index + 1;
         });
 
         return response()->json($ranked);

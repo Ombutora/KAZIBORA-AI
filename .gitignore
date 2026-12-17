@@ -1,0 +1,29 @@
+# Secrets: copy the matching .env.example instead
+.env
+.env.*
+!.env.example
+
+# Dependencies
+vendor/
+node_modules/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Laravel runtime files (uploaded CVs, logs, caches)
+platform-core/storage/
+platform-core/bootstrap/cache/
+
+# CVs uploaded to the PHP processor
+cv-processor-php/uploads/
+
+# Editors and OS
+.idea/
+.vscode/
+.claude/
+*.log
+.DS_Store
+Thumbs.db
