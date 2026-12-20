@@ -14,7 +14,10 @@ return new class extends Migration
     {
         Schema::create('match_scores', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('candidate_id')->constrained('candidates')->onDelete('cascade');
+            // candidates.id is a signed INT (database/01_schema.sql), so this column must be too:
+            // MariaDB/MySQL refuse a foreign key between different integer types.
+            $table->integer('candidate_id');
+            $table->foreign('candidate_id')->references('id')->on('candidates')->onDelete('cascade');
             $table->unsignedBigInteger('job_id');
             $table->foreign('job_id')->references('id')->on('job_postings')->onDelete('cascade');
 

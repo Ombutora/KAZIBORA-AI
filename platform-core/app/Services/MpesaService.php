@@ -55,6 +55,36 @@ class MpesaService
     }
 
     /**
+     * Whether everything needed to take a payment is set. Without a callback token the callback
+     * endpoint rejects every call, so payments could never complete.
+     */
+    public function isConfigured(): bool
+    {
+        foreach (['consumer_key', 'consumer_secret', 'passkey', 'shortcode', 'callback_url', 'callback_token'] as $key) {
+            if (empty($this->config[$key])) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * The URL Safaricom calls with the result: the configured base URL plus the secret token,
+     * which the callback route checks so that nobody else can call it.
+     */
+    public function callbackUrl(): string
+    {
+        return rtrim($this->config['callback_url'], '/') . '/' . $this->config['callback_token'];
+    }
+
+    /** Constant-time check of the token in a callback request's URL. */
+    public function isValidCallbackToken(string $token): bool
+    {
+        $expected = (string) ($this->config['callback_token'] ?? '');
+        return $expected !== '' && hash_equals($expected, $token);
+    }
+
+    /**
      * Initiate an STK Push (Lipa Na M-Pesa Online) payment request.
      *
      * @param string $phoneNumber Phone number in format 2547XXXXXXXX
@@ -85,7 +115,7 @@ class MpesaService
                     'PartyA' => $phoneNumber,
                     'PartyB' => $this->config['shortcode'],
                     'PhoneNumber' => $phoneNumber,
-                    'CallBackURL' => $this->config['callback_url'],
+                    'CallBackURL' => $this->callbackUrl(),
                     'AccountReference' => $accountRef,
                     'TransactionDesc' => $description,
                 ],

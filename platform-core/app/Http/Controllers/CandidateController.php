@@ -7,15 +7,19 @@ use App\Jobs\ProcessCvJob;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 
 class CandidateController extends Controller
 {
     /**
-     * GET /api/candidates — List all candidates with their processing status.
+     * GET /api/candidates — List the signed-in employer's candidates with their processing status.
+     * Every query here is limited to the employer's own candidates: CVs are personal data.
      */
     public function index(Request $request): JsonResponse
     {
-        $query = Candidate::with(['skills'])->orderByDesc('created_at');
+        $query = Candidate::where('user_id', $request->user()->id)
+            ->with(['skills'])
+            ->orderByDesc('created_at');
 
         // Optional filters
         if ($request->has('status')) {
@@ -42,7 +46,7 @@ class CandidateController extends Controller
             'name' => 'required|string|max:255',
             'email' => 'required|email|max:255',
             'phone' => 'nullable|string|max:50',
-            'job_id' => 'nullable|integer|exists:job_postings,id',
+            'job_id' => ['nullable', 'integer', $this->ownJob($request)],
         ]);
 
         if ($validator->fails()) {
@@ -63,6 +67,7 @@ class CandidateController extends Controller
 
         // Create candidate record
         $candidate = Candidate::create([
+            'user_id' => $request->user()->id,
             'name' => $request->name,
             'email' => $request->email,
             'phone' => $request->phone,
@@ -88,7 +93,7 @@ class CandidateController extends Controller
         $validator = Validator::make($request->all(), [
             'cvs' => 'required|array|min:1|max:50',
             'cvs.*' => 'file|mimes:pdf,docx|max:10240',
-            'job_id' => 'nullable|integer|exists:job_postings,id',
+            'job_id' => ['nullable', 'integer', $this->ownJob($request)],
         ]);
 
         if ($validator->fails()) {
@@ -111,6 +116,7 @@ class CandidateController extends Controller
             $originalName = pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME);
 
             $candidate = Candidate::create([
+                'user_id' => $request->user()->id,
                 'name' => $originalName,
                 'email' => 'pending@kazibora.ai',
                 'phone' => null,
@@ -137,9 +143,10 @@ class CandidateController extends Controller
      * GET /api/candidates/{id} — Get full candidate profile with structured data.
      * Returns data formatted to match Developer 2's Candidate Pydantic model.
      */
-    public function show(int $id): JsonResponse
+    public function show(Request $request, int $id): JsonResponse
     {
         $candidate = Candidate::with(['skills', 'education', 'experience', 'matchScores'])
+            ->where('user_id', $request->user()->id)
             ->find($id);
 
         if (!$candidate) {
@@ -172,5 +179,11 @@ class CandidateController extends Controller
             ]),
             'created_at' => $candidate->created_at,
         ]);
+    }
+
+    /** Validation rule: the job must exist and belong to the signed-in employer. */
+    private function ownJob(Request $request)
+    {
+        return Rule::exists('job_postings', 'id')->where('user_id', $request->user()->id);
     }
 }

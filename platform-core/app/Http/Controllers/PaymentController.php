@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Payment;
-use App\Models\Subscription;
+use App\Services\BillingService;
 use App\Services\MpesaService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -12,19 +12,10 @@ use Illuminate\Support\Facades\Validator;
 
 class PaymentController extends Controller
 {
-    private MpesaService $mpesa;
-
-    // Subscription plans and pricing (KES)
-    private const PLANS = [
-        'basic' => ['price' => 500, 'duration_days' => 30, 'label' => 'Basic (30 days)'],
-        'standard' => ['price' => 1200, 'duration_days' => 90, 'label' => 'Standard (90 days)'],
-        'premium' => ['price' => 4000, 'duration_days' => 365, 'label' => 'Premium (1 year)'],
-    ];
-
-    public function __construct(MpesaService $mpesa)
-    {
-        $this->mpesa = $mpesa;
-    }
+    public function __construct(
+        private MpesaService $mpesa,
+        private BillingService $billing,
+    ) {}
 
     /**
      * GET /api/payments/plans — List available subscription plans.
@@ -32,7 +23,7 @@ class PaymentController extends Controller
     public function plans(): JsonResponse
     {
         return response()->json([
-            'plans' => collect(self::PLANS)->map(fn($plan, $key) => [
+            'plans' => collect(BillingService::PLANS)->map(fn($plan, $key) => [
                 'id' => $key,
                 'label' => $plan['label'],
                 'price_kes' => $plan['price'],
@@ -47,118 +38,90 @@ class PaymentController extends Controller
     public function initiate(Request $request): JsonResponse
     {
         $validator = Validator::make($request->all(), [
-            'phone_number' => ['required', 'string', 'regex:/^2547\d{8}$/'],
-            'plan' => 'required|string|in:basic,standard,premium',
+            'phone_number' => ['required', 'string', 'regex:/^254[17]\d{8}$/'],
+            'plan' => 'required|string|in:' . implode(',', array_keys(BillingService::PLANS)),
         ]);
 
         if ($validator->fails()) {
             return response()->json(['errors' => $validator->errors()], 422);
         }
 
+        if (!$this->mpesa->isConfigured()) {
+            Log::error('M-Pesa payment requested but M-Pesa is not fully configured (see MPESA_* in .env.example)');
+            return response()->json(['error' => 'Payments are not available right now.'], 503);
+        }
+
         $user = $request->user();
-        $plan = self::PLANS[$request->plan];
-        $accountRef = "KaziBora-{$user->id}";
+        $plan = BillingService::PLANS[$request->plan];
 
         try {
             $result = $this->mpesa->stkPush(
                 $request->phone_number,
                 $plan['price'],
-                $accountRef,
+                "KaziBora-{$user->id}",
                 "KaziBora {$plan['label']} Subscription"
             );
-
-            // Create pending payment record
-            $payment = Payment::create([
-                'user_id' => $user->id,
-                'phone_number' => $request->phone_number,
-                'amount' => $plan['price'],
-                'merchant_request_id' => $result['MerchantRequestID'] ?? null,
-                'checkout_request_id' => $result['CheckoutRequestID'] ?? null,
-                'status' => 'pending',
-            ]);
-
-            // Store plan choice for callback processing
-            cache()->put(
-                "mpesa_plan_{$payment->checkout_request_id}",
-                $request->plan,
-                now()->addHours(1)
-            );
-
-            return response()->json([
-                'message' => 'STK Push sent. Please complete the payment on your phone.',
-                'payment_id' => $payment->id,
-                'checkout_request_id' => $payment->checkout_request_id,
-            ]);
-
         } catch (\Exception $e) {
-            return response()->json([
-                'error' => 'Failed to initiate payment. Please try again.',
-                'detail' => $e->getMessage(),
-            ], 503);
+            Log::error("M-Pesa STK Push failed for user {$user->id}: {$e->getMessage()}");
+            return response()->json(['error' => 'Failed to initiate payment. Please try again.'], 503);
         }
+
+        // The plan is stored with the payment, so the callback knows what was bought.
+        $payment = Payment::create([
+            'user_id' => $user->id,
+            'plan' => $request->plan,
+            'phone_number' => $request->phone_number,
+            'amount' => $plan['price'],
+            'merchant_request_id' => $result['MerchantRequestID'] ?? null,
+            'checkout_request_id' => $result['CheckoutRequestID'] ?? null,
+            'status' => 'pending',
+        ]);
+
+        return response()->json([
+            'message' => 'STK Push sent. Please complete the payment on your phone.',
+            'payment_id' => $payment->id,
+            'checkout_request_id' => $payment->checkout_request_id,
+        ]);
     }
 
     /**
-     * POST /api/payments/mpesa/callback — M-Pesa Daraja callback endpoint (no auth).
-     * Called by Safaricom servers after STK Push completion.
+     * POST /api/payments/mpesa/callback/{token} — Daraja calls this after an STK Push (no login).
+     *
+     * The token must match MPESA_CALLBACK_TOKEN. Even then the body is not trusted: the payment
+     * is confirmed by asking Safaricom (BillingService::settle) before a subscription starts.
+     * Safaricom always gets "Accepted" so it doesn't retry; failures are logged.
      */
-    public function mpesaCallback(Request $request): JsonResponse
+    public function mpesaCallback(Request $request, string $token): JsonResponse
     {
-        Log::info('M-Pesa callback received', $request->all());
+        if (!$this->mpesa->isValidCallbackToken($token)) {
+            Log::warning('M-Pesa callback rejected: wrong token', ['ip' => $request->ip()]);
+            return response()->json(['error' => 'Forbidden.'], 403);
+        }
 
         try {
             $data = $this->mpesa->parseCallback($request->all());
-
-            // Find the pending payment
-            $payment = Payment::where('checkout_request_id', $data['checkout_request_id'])->first();
-
-            if (!$payment) {
-                Log::warning('M-Pesa callback: payment not found', $data);
-                return response()->json(['ResultCode' => 0, 'ResultDesc' => 'Accepted']);
-            }
-
-            // Update payment record
-            $payment->update([
-                'status' => $data['result_code'] === 0 ? 'completed' : 'failed',
-                'mpesa_receipt_number' => $data['mpesa_receipt_number'],
-                'transaction_date' => $data['transaction_date']
-                    ? \Carbon\Carbon::createFromFormat('YmdHis', (string) $data['transaction_date'])
-                    : null,
+            Log::info('M-Pesa callback received', [
+                'checkout_request_id' => $data['checkout_request_id'],
                 'result_code' => $data['result_code'],
-                'result_description' => $data['result_description'],
             ]);
 
-            // If payment succeeded, activate subscription
-            if ($data['result_code'] === 0) {
-                $planKey = cache()->pull("mpesa_plan_{$data['checkout_request_id']}") ?? 'basic';
-                $plan = self::PLANS[$planKey];
-
-                Subscription::create([
-                    'user_id' => $payment->user_id,
-                    'payment_id' => $payment->id,
-                    'plan' => $planKey,
-                    'status' => 'active',
-                    'starts_at' => now(),
-                    'expires_at' => now()->addDays($plan['duration_days']),
-                ]);
-
-                Log::info("Subscription activated for user {$payment->user_id}", [
-                    'plan' => $planKey,
-                    'receipt' => $data['mpesa_receipt_number'],
-                ]);
+            $payment = Payment::where('checkout_request_id', $data['checkout_request_id'])->first();
+            if (!$payment) {
+                Log::warning('M-Pesa callback: payment not found', ['checkout_request_id' => $data['checkout_request_id']]);
+            } else {
+                $this->billing->settle($payment, $data);
             }
-
-            // Respond to Safaricom (must return quickly)
-            return response()->json(['ResultCode' => 0, 'ResultDesc' => 'Accepted']);
-
         } catch (\Exception $e) {
             Log::error('M-Pesa callback processing failed: ' . $e->getMessage());
-            return response()->json(['ResultCode' => 0, 'ResultDesc' => 'Accepted']);
         }
+
+        return response()->json(['ResultCode' => 0, 'ResultDesc' => 'Accepted']);
     }
 
     /**
      * GET /api/payments/status/{checkoutRequestId} — Check payment status.
+     * A pending payment is checked with Safaricom, so a payment still completes when the
+     * callback never arrives (callback URL unreachable, Safaricom outage).
      */
     public function status(Request $request, string $checkoutRequestId): JsonResponse
     {
@@ -170,8 +133,14 @@ class PaymentController extends Controller
             return response()->json(['error' => 'Payment not found.'], 404);
         }
 
+        if ($payment->status === 'pending') {
+            $this->billing->settle($payment);
+            $payment->refresh();
+        }
+
         return response()->json([
             'payment_id' => $payment->id,
+            'plan' => $payment->plan,
             'status' => $payment->status,
             'amount' => $payment->amount,
             'mpesa_receipt' => $payment->mpesa_receipt_number,
@@ -213,7 +182,7 @@ class PaymentController extends Controller
             'starts_at' => $sub->starts_at,
             'expires_at' => $sub->expires_at,
             'days_remaining' => $sub->expires_at->isFuture()
-                ? now()->diffInDays($sub->expires_at)
+                ? (int) now()->diffInDays($sub->expires_at)
                 : 0,
         ]);
     }

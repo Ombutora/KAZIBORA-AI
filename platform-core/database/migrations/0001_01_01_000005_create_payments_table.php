@@ -15,6 +15,7 @@ return new class extends Migration
             $table->id();
             $table->foreignId('user_id')->constrained('users')->onDelete('cascade');
             $table->string('phone_number', 15);
+            $table->enum('plan', ['basic', 'standard', 'premium']);
             $table->decimal('amount', 10, 2);
             $table->string('mpesa_receipt_number')->nullable();
             $table->string('merchant_request_id')->nullable();

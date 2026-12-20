@@ -4,15 +4,15 @@
     "description": "KaziBora AI Platform Core Backend — Central orchestrator for all services",
     "require": {
         "php": "^8.2",
-        "laravel/framework": "^11.0",
-        "firebase/php-jwt": "^6.10",
+        "laravel/framework": "^12.0",
+        "firebase/php-jwt": "^7.0",
         "guzzlehttp/guzzle": "^7.8",
         "smalot/pdfparser": "^2.2",
         "phpoffice/phpword": "^1.1"
     },
     "require-dev": {
         "fakerphp/faker": "^1.23",
-        "phpunit/phpunit": "^11.0"
+        "phpunit/phpunit": "^11.5"
     },
     "autoload": {
         "psr-4": {

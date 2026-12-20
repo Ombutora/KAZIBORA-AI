@@ -36,7 +36,9 @@ return [
     |--------------------------------------------------------------------------
     */
     'jwt' => [
-        'secret' => env('JWT_SECRET', 'change-me-in-production'),
+        // No default: a publicly known fallback would let anyone sign tokens. At least 32 characters
+        // (php-jwt 7 rejects shorter HS256 keys).
+        'secret' => env('JWT_SECRET'),
         'ttl' => env('JWT_TTL', 1440), // minutes (default 24 hours)
         'algorithm' => 'HS256',
     ],
@@ -52,7 +54,10 @@ return [
         'passkey' => env('MPESA_PASSKEY', ''),
         'shortcode' => env('MPESA_SHORTCODE', '174379'),
         'env' => env('MPESA_ENV', 'sandbox'), // 'sandbox' or 'production'
+        // Base URL Safaricom calls, e.g. https://api.example.com/api/payments/mpesa/callback.
+        // The token is appended as the last path segment and checked on every callback.
         'callback_url' => env('MPESA_CALLBACK_URL', ''),
+        'callback_token' => env('MPESA_CALLBACK_TOKEN', ''),
         'urls' => [
             'sandbox' => [
                 'oauth' => 'https://sandbox.safaricom.co.ke/oauth/v1/generate?grant_type=client_credentials',

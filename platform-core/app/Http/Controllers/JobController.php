@@ -203,8 +203,9 @@ class JobController extends Controller
             return response()->json(['error' => 'Job not found.'], 404);
         }
 
-        // Find candidates that have been processed but not yet scored for this job
-        $candidates = Candidate::where('status', 'completed')
+        // The employer's own candidates that have been processed but not yet scored for this job
+        $candidates = Candidate::where('user_id', $request->user()->id)
+            ->where('status', 'completed')
             ->whereDoesntHave('matchScores', fn($q) => $q->where('job_id', $id))
             ->get();
 

@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Model;
 class Candidate extends Model
 {
     protected $fillable = [
+        'user_id',
         'name',
         'email',
         'phone',
@@ -20,6 +21,12 @@ class Candidate extends Model
     ];
 
     /* ---- Relationships ---- */
+
+    /** The employer who uploaded the CV. */
+    public function user()
+    {
+        return $this->belongsTo(User::class);
+    }
 
     public function skills()
     {

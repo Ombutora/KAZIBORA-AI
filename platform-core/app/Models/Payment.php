@@ -8,6 +8,7 @@ class Payment extends Model
 {
     protected $fillable = [
         'user_id',
+        'plan',
         'phone_number',
         'amount',
         'mpesa_receipt_number',

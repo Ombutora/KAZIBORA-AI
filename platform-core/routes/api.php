@@ -19,6 +19,9 @@ use App\Http\Controllers\PaymentController;
 |   /api/candidates/*    — CV upload and candidate profiles
 |   /api/payments/*      — M-Pesa subscription payments
 |
+| Jobs and candidates need an active subscription (402 otherwise).
+| Sign-up, login, plans and payments don't, so a new employer can subscribe.
+|
 */
 
 // ─── Health Check ────────────────────────────────────────────
@@ -40,7 +43,7 @@ Route::prefix('auth')->group(function () {
 });
 
 // ─── Job Routes (Protected) ─────────────────────────────────
-Route::prefix('jobs')->middleware('jwt.auth')->group(function () {
+Route::prefix('jobs')->middleware(['jwt.auth', 'subscribed'])->group(function () {
     Route::get('/', [JobController::class, 'index']);
     Route::post('/', [JobController::class, 'store']);
     Route::get('/{id}', [JobController::class, 'show']);
@@ -53,7 +56,7 @@ Route::prefix('jobs')->middleware('jwt.auth')->group(function () {
 });
 
 // ─── Candidate Routes (Protected) ───────────────────────────
-Route::prefix('candidates')->middleware('jwt.auth')->group(function () {
+Route::prefix('candidates')->middleware(['jwt.auth', 'subscribed'])->group(function () {
     Route::get('/', [CandidateController::class, 'index']);
     Route::post('/upload', [CandidateController::class, 'upload']);
     Route::post('/upload-bulk', [CandidateController::class, 'uploadBulk']);
@@ -62,8 +65,9 @@ Route::prefix('candidates')->middleware('jwt.auth')->group(function () {
 
 // ─── Payment Routes ─────────────────────────────────────────
 Route::prefix('payments')->group(function () {
-    // Public: M-Pesa callback (called by Safaricom servers)
-    Route::post('/mpesa/callback', [PaymentController::class, 'mpesaCallback']);
+    // M-Pesa callback, called by Safaricom. Not behind login: the secret token in the URL
+    // (MPESA_CALLBACK_TOKEN) identifies it, and the payment is confirmed with Safaricom anyway.
+    Route::post('/mpesa/callback/{token}', [PaymentController::class, 'mpesaCallback']);
 
     // Public: Available plans
     Route::get('/plans', [PaymentController::class, 'plans']);

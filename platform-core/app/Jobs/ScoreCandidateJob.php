@@ -42,6 +42,13 @@ class ScoreCandidateJob implements ShouldQueue
             return;
         }
 
+        // Never score one employer's candidate against another employer's job: the score
+        // would show the candidate in the other employer's rankings.
+        if ($candidate->user_id === null || (int) $candidate->user_id !== (int) $job->user_id) {
+            Log::warning("ScoreCandidateJob: candidate {$this->candidateId} and job {$this->jobPostingId} belong to different employers; skipped");
+            return;
+        }
+
         try {
             // Format job data to match Developer 2's JobDescription Pydantic model
             $jobPayload = [
