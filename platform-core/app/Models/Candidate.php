@@ -5,7 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * Candidate model — maps to the `candidates` table created by Developer 1's schema.
+ * Candidate model — maps to the `candidates` table (migration 0001_01_01_000000).
  * This model is shared between the PHP CV Processor and the Platform Core.
  */
 class Candidate extends Model
@@ -50,7 +50,7 @@ class Candidate extends Model
 
     /**
      * Format candidate data for the AI Matching Service.
-     * Output matches the Pydantic Candidate model in Developer 2's backend.
+     * Output matches the Pydantic Candidate model in matcher-service.
      */
     public function toMatcherPayload(): array
     {

@@ -5,14 +5,14 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Adds raw_resume_text column to the existing candidates table (created by Developer 1's schema).
+ * Adds raw_resume_text column to the candidates table (created by 0001_01_01_000000).
  * This column stores the extracted text for semantic matching in the AI engine.
  */
 return new class extends Migration
 {
     public function up(): void
     {
-        // Only add the column if the table exists (created by Developer 1's 01_schema.sql)
+        // Only add the column if the table exists
         // and the column doesn't already exist
         if (Schema::hasTable('candidates') && !Schema::hasColumn('candidates', 'raw_resume_text')) {
             Schema::table('candidates', function (Blueprint $table) {

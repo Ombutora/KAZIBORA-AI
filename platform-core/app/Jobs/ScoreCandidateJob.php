@@ -14,9 +14,9 @@ use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Log;
 
 /**
- * Async job: Score a candidate against a job posting using Developer 2's AI Matching Service.
+ * Async job: Score a candidate against a job posting using the AI matching service.
  * 
- * Formats data to match Developer 2's Pydantic models exactly, then persists results.
+ * Formats data to match the matcher service's Pydantic models exactly, then persists results.
  */
 class ScoreCandidateJob implements ShouldQueue
 {
@@ -50,7 +50,7 @@ class ScoreCandidateJob implements ShouldQueue
         }
 
         try {
-            // Format job data to match Developer 2's JobDescription Pydantic model
+            // Format job data to match the matcher service's JobDescription Pydantic model
             $jobPayload = [
                 'id' => (string) $job->id,
                 'title' => $job->title,
@@ -61,7 +61,7 @@ class ScoreCandidateJob implements ShouldQueue
             ];
 
             // Format candidate data using the model's toMatcherPayload()
-            // This ensures field names match Developer 2's Candidate Pydantic model
+            // This ensures field names match the matcher service's Candidate Pydantic model
             $candidatePayload = $candidate->toMatcherPayload();
 
             // Submit to matcher and wait for results
@@ -93,7 +93,7 @@ class ScoreCandidateJob implements ShouldQueue
 
     /**
      * Persist a scoring card from the AI Matching Service.
-     * Maps Developer 2's ScoringCard fields to our match_scores table.
+     * Maps the matcher service's ScoringCard fields to our match_scores table.
      */
     private function persistScore(array $scoreCard): void
     {

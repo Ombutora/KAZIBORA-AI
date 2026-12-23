@@ -1,6 +1,0 @@
-vendor/
-.git/
-.gitignore
-*.md
-.env
-uploads/

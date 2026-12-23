@@ -18,7 +18,6 @@ platform-core/storage/
 platform-core/bootstrap/cache/
 
 # CVs uploaded to the PHP processor
-cv-processor-php/uploads/
 
 # Editors and OS
 .idea/

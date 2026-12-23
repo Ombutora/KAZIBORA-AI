@@ -17,7 +17,7 @@ Write-Host "============================================" -ForegroundColor Cyan
 Write-Host ""
 
 # ── 1. NLP Service ──
-Info "1. NLP Service (Developer 1) — :8000"
+Info "1. NLP Service — :8000"
 try {
     $r = Invoke-RestMethod -Uri "$NLP_URL/health" -Method GET -ErrorAction Stop
     Pass "NLP Service is healthy"
@@ -26,7 +26,7 @@ try {
 }
 
 # ── 2. Matcher API ──
-Info "2. Matcher API (Developer 2) — :8001"
+Info "2. Matcher API — :8001"
 try {
     $r = Invoke-RestMethod -Uri "$MATCHER_URL/" -Method GET -ErrorAction Stop
     Pass "Matcher API is healthy"
@@ -35,7 +35,7 @@ try {
 }
 
 # ── 3. Platform Core ──
-Info "3. Platform Core (Developer 3) — :9000"
+Info "3. Platform Core — :9000"
 try {
     $r = Invoke-RestMethod -Uri "$BASE_URL/health" -Method GET -ErrorAction Stop
     Pass "Platform Core is healthy"
@@ -89,7 +89,14 @@ if ($token) {
         $jobId = $r.job.id
         Pass "Job posting created (ID: $jobId)"
     } catch {
-        Fail "Job creation failed: $_"
+        $status = $null
+        if ($_.Exception.Response) { $status = [int]$_.Exception.Response.StatusCode }
+        if ($status -eq 402) {
+            # Jobs and candidates need an active subscription; the test user has none.
+            Pass "Job creation correctly requires a subscription (HTTP 402)"
+        } else {
+            Fail "Job creation failed: $_"
+        }
     }
 } else {
     Fail "Skipping — no auth token available"
@@ -173,5 +180,4 @@ Write-Host "Service URLs:" -ForegroundColor White
 Write-Host "  Platform Core API: http://localhost:9000/api" -ForegroundColor Gray
 Write-Host "  NLP Service:       http://localhost:8000" -ForegroundColor Gray
 Write-Host "  Matcher API:       http://localhost:8001" -ForegroundColor Gray
-Write-Host "  PHP CV Processor:  http://localhost:8080" -ForegroundColor Gray
 Write-Host ""

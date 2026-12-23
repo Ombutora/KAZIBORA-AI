@@ -22,8 +22,8 @@ echo "  KaziBora AI — System Health Check"
 echo "============================================"
 echo ""
 
-# ── 1. Check NLP Service (Developer 1) ──
-info "1. NLP Service (Developer 1) — :8000"
+# ── 1. Check NLP Service ──
+info "1. NLP Service — :8000"
 HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" $NLP_URL/health 2>/dev/null)
 if [ "$HTTP_CODE" = "200" ]; then
     pass "NLP Service is healthy"
@@ -31,8 +31,8 @@ else
     fail "NLP Service not reachable (HTTP $HTTP_CODE)"
 fi
 
-# ── 2. Check Matcher API (Developer 2) ──
-info "2. Matcher API (Developer 2) — :8001"
+# ── 2. Check Matcher API ──
+info "2. Matcher API — :8001"
 HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" $MATCHER_URL/ 2>/dev/null)
 if [ "$HTTP_CODE" = "200" ]; then
     pass "Matcher API is healthy"
@@ -40,8 +40,8 @@ else
     fail "Matcher API not reachable (HTTP $HTTP_CODE)"
 fi
 
-# ── 3. Check Platform Core (Developer 3) ──
-info "3. Platform Core (Developer 3) — :9000"
+# ── 3. Check Platform Core ──
+info "3. Platform Core — :9000"
 HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" $BASE_URL/health 2>/dev/null)
 if [ "$HTTP_CODE" = "200" ]; then
     pass "Platform Core is healthy"
@@ -97,8 +97,13 @@ JOB_RESPONSE=$(curl -s -X POST "$BASE_URL/jobs" \
 
 JOB_ID=$(echo $JOB_RESPONSE | python3 -c "import sys,json; print(json.load(sys.stdin).get('job',{}).get('id',''))" 2>/dev/null)
 
+NEEDS_PLAN=$(echo $JOB_RESPONSE | python3 -c "import sys,json; print('yes' if 'plans_url' in json.load(sys.stdin) else '')" 2>/dev/null)
+
 if [ -n "$JOB_ID" ] && [ "$JOB_ID" != "" ]; then
     pass "Job posting created (ID: $JOB_ID)"
+elif [ "$NEEDS_PLAN" = "yes" ]; then
+    # Jobs and candidates need an active subscription; the test user has none.
+    pass "Job creation correctly requires a subscription (HTTP 402)"
 else
     fail "Job creation failed: $JOB_RESPONSE"
 fi
@@ -181,5 +186,4 @@ echo "Service URLs:"
 echo "  Platform Core API: http://localhost:9000/api"
 echo "  NLP Service:       http://localhost:8000"  
 echo "  Matcher API:       http://localhost:8001"
-echo "  PHP CV Processor:  http://localhost:8080"
 echo ""

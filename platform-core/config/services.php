@@ -8,7 +8,7 @@
 return [
     /*
     |--------------------------------------------------------------------------
-    | NLP Parsing Service (Developer 1's FastAPI)
+    | NLP Parsing Service (nlp-service, FastAPI)
     |--------------------------------------------------------------------------
     */
     'nlp' => [
@@ -20,7 +20,7 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | AI Matching Service (Developer 2's FastAPI)
+    | AI Matching Service (matcher-service, FastAPI)
     |--------------------------------------------------------------------------
     */
     'matcher' => [

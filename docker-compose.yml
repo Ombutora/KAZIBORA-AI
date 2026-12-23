@@ -9,7 +9,6 @@ services:
       - "3306:3306"
     volumes:
       - mariadb_data:/var/lib/mysql
-      - ./database:/docker-entrypoint-initdb.d
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-proot"]
       interval: 5s
@@ -31,26 +30,6 @@ services:
       db:
         condition: service_healthy
 
-  php-backend:
-    build:
-      context: ./cv-processor-php
-    volumes:
-      - ./cv-processor-php:/var/www/html
-    ports:
-      - "8080:80"
-    environment:
-      - DB_HOST=db
-      - DB_USER=root
-      - DB_PASS=root
-      - DB_NAME=kazibora
-      - NLP_SERVICE_URL=http://nlp-service:8000/
-    depends_on:
-      db:
-        condition: service_healthy
-      nlp-service:
-        condition: service_started
-    command: bash -c "composer install && apache2-foreground"
-
   redis:
     image: redis:7-alpine
     ports:
@@ -63,8 +42,7 @@ services:
 
   matcher-api:
     build:
-      context: .
-      dockerfile: ./backend/Dockerfile
+      context: ./matcher-service
     ports:
       - "8001:8001"
     environment:
@@ -72,21 +50,20 @@ services:
     depends_on:
       redis:
         condition: service_healthy
-    command: ["uvicorn", "backend.main:app", "--host", "0.0.0.0", "--port", "8001"]
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8001"]
 
   matcher-worker:
     build:
-      context: .
-      dockerfile: ./backend/Dockerfile
+      context: ./matcher-service
     environment:
       - REDIS_URL=redis://redis:6379/0
     depends_on:
       redis:
         condition: service_healthy
-    command: ["celery", "-A", "backend.tasks.celery_app", "worker", "--loglevel=info"]
+    command: ["celery", "-A", "app.tasks.celery_app", "worker", "--loglevel=info"]
 
   # ──────────────────────────────────────────────────────────────
-  # Developer 3: Platform Core Backend (Laravel)
+  # Platform Core (Laravel): the public API
   # Central orchestrator connecting all services
   # ──────────────────────────────────────────────────────────────
   platform-core:

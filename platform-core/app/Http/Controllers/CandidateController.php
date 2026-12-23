@@ -141,7 +141,7 @@ class CandidateController extends Controller
 
     /**
      * GET /api/candidates/{id} — Get full candidate profile with structured data.
-     * Returns data formatted to match Developer 2's Candidate Pydantic model.
+     * Returns data formatted to match the matcher service's Candidate Pydantic model.
      */
     public function show(Request $request, int $id): JsonResponse
     {

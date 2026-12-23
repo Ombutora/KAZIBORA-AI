@@ -153,9 +153,17 @@ class CVParser:
 
     @property
     def kenyan_institutions(self):
-        """Lazy-load institutions from DB with retry logic for Docker startup race conditions."""
-        if self._kenyan_institutions is None:
-            self._kenyan_institutions = self._load_kenyan_institutions_with_retry()
+        """Lazy-load institutions from DB with retry logic for Docker startup race conditions.
+
+        The table is created and seeded by platform-core's migrations, which can finish after this
+        service starts, so an empty result is not cached: the next CV tries the database again,
+        once and without waiting (only the first load retries).
+        """
+        if not self._kenyan_institutions:
+            first_load = self._kenyan_institutions is None
+            self._kenyan_institutions = self._load_kenyan_institutions_with_retry(
+                max_retries=3 if first_load else 1
+            )
         return self._kenyan_institutions
 
     def _load_kenyan_institutions_with_retry(self, max_retries=3, delay=5):

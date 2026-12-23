@@ -5,7 +5,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Match scores table — stores AI matching results from Developer 2's engine.
+ * Match scores table — stores AI matching results from the matcher service.
  * Each row represents one candidate scored against one job posting.
  */
 return new class extends Migration
@@ -14,7 +14,7 @@ return new class extends Migration
     {
         Schema::create('match_scores', function (Blueprint $table) {
             $table->id();
-            // candidates.id is a signed INT (database/01_schema.sql), so this column must be too:
+            // candidates.id is a signed INT (migration 0001_01_01_000000), so this column must be too:
             // MariaDB/MySQL refuse a foreign key between different integer types.
             $table->integer('candidate_id');
             $table->foreign('candidate_id')->references('id')->on('candidates')->onDelete('cascade');

@@ -1,5 +1,3 @@
-import json
-import os
 import numpy as np
 from sentence_transformers import SentenceTransformer, util
 from .models import Candidate, JobDescription, ScoringCard
@@ -11,19 +9,6 @@ try:
 except Exception as e:
     print(f"Failed to load sentence-transformers model: {e}")
     model = None
-
-# Fallback: load Kenyan institutions from JSON for candidates without the is_kenyan_institution flag
-def load_kenyan_institutions() -> list:
-    """Load institutions from the JSON file as a fallback lookup."""
-    json_path = os.path.join(os.path.dirname(__file__), 'kenyan_institutions.json')
-    if os.path.exists(json_path):
-        with open(json_path, 'r') as f:
-            return json.load(f)
-    return []
-
-KNOWN_INSTITUTIONS = load_kenyan_institutions()
-KNOWN_INSTITUTIONS_LOWER = set(inst.lower() for inst in KNOWN_INSTITUTIONS)
-
 
 def calculate_skills_score(candidate_skills: list, job_skills: list, job_preferred: list) -> float:
     """
@@ -62,8 +47,8 @@ def calculate_experience_score(candidate_exp_history: list, min_years_required: 
 
 def calculate_education_score(candidate_education: list) -> float:
     """
-    Score education quality. Uses the is_kenyan_institution flag set by the NLP parser
-    (stored in the DB by the PHP service). Falls back to JSON lookup if the flag is missing.
+    Score education quality. Uses the is_kenyan_institution flag that the NLP service sets
+    from the kenyan_institutions table and platform-core sends with each education entry.
     
     Scoring:
       - No education: 0.0
@@ -76,12 +61,7 @@ def calculate_education_score(candidate_education: list) -> float:
     score = 0.5  # Base score for having some education
     
     for edu in candidate_education:
-        # Primary check: use the is_kenyan_institution flag from the NLP parser / PHP service
         if edu.is_kenyan_institution:
-            score += 0.5
-            break
-        # Fallback: check against the local JSON institution list
-        elif edu.institution.lower() in KNOWN_INSTITUTIONS_LOWER:
             score += 0.5
             break
 

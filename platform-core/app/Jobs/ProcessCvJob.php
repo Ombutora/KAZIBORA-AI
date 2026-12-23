@@ -82,7 +82,7 @@ class ProcessCvJob implements ShouldQueue
 
     /**
      * Save parsed NLP data into normalized DB tables.
-     * Matches the output format of Developer 1's NLP parser exactly.
+     * Matches the output format of the NLP service's parser exactly.
      */
     private function saveStructuredData(Candidate $candidate, array $data): void
     {

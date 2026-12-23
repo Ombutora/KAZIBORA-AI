@@ -7,7 +7,7 @@ use GuzzleHttp\Exception\GuzzleException;
 use Illuminate\Support\Facades\Log;
 
 /**
- * Service for communicating with Developer 1's NLP Parsing microservice (FastAPI).
+ * Service for communicating with the NLP parsing service (nlp-service, FastAPI).
  * 
  * Sends extracted CV text to POST /parse and receives structured candidate data:
  *   { skills: [...], education: [...], experience: [...] }

@@ -8,7 +8,6 @@ use Illuminate\Support\Facades\Log;
 
 /**
  * Extracts raw text from uploaded CV files (PDF and DOCX).
- * Uses the same libraries as Developer 1's TextExtractor for consistency.
  */
 class TextExtractorService
 {

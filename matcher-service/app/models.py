@@ -2,7 +2,7 @@ from pydantic import BaseModel, Field, ConfigDict
 from typing import List, Optional, Dict, Any
 
 class Education(BaseModel):
-    """Education record — must match the shape returned by PHP's getCandidate()."""
+    """Education record — must match what platform-core sends (Candidate::toMatcherPayload)."""
     model_config = ConfigDict(extra='ignore')
 
     institution: str
@@ -12,7 +12,7 @@ class Education(BaseModel):
     graduation_year: Optional[int] = None
 
 class Experience(BaseModel):
-    """Work experience entry — must match the shape returned by PHP's getCandidate()."""
+    """Work experience entry — must match what platform-core sends (Candidate::toMatcherPayload)."""
     model_config = ConfigDict(extra='ignore')
 
     title: str
@@ -24,11 +24,8 @@ class Candidate(BaseModel):
     """
     Candidate profile consumed by the Matching Engine.
     
-    This model accepts data from two sources:
-      1. PHP CV Processor's GET /candidate/{id} endpoint (includes email, status, etc.)
-      2. Direct API calls to POST /match
-    
-    Extra fields from PHP (email, phone, status) are safely ignored via ConfigDict.
+    Sent by platform-core (Candidate::toMatcherPayload) in POST /match requests.
+    Extra fields (email, phone, status) are safely ignored via ConfigDict.
     """
     model_config = ConfigDict(extra='ignore')
 

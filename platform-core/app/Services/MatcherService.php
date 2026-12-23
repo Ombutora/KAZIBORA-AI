@@ -7,12 +7,12 @@ use GuzzleHttp\Exception\GuzzleException;
 use Illuminate\Support\Facades\Log;
 
 /**
- * Service for communicating with Developer 2's AI Matching microservice (FastAPI).
+ * Service for communicating with the AI matching service (matcher-service, FastAPI).
  *
  * Sends job descriptions + candidate data to POST /match for async scoring,
  * and polls GET /task/{id} for results.
  * 
- * Expected payload for POST /match (must match Developer 2's MatchRequest Pydantic model):
+ * Expected payload for POST /match (must match the matcher service's MatchRequest Pydantic model):
  * {
  *   "job": { id, title, required_skills, preferred_skills, minimum_years_experience, description_text },
  *   "candidates": [{ id, name, skills, education, experience, raw_resume_text }]
